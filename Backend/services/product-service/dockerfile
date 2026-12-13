@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+FROM python:3.14-slim
+
+# Install uv from the official image
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+
+WORKDIR /app
+
+# Copy workspace manifests and shared package first for Docker layer caching
+COPY pyproject.toml uv.lock ./
+COPY shared ./shared
+COPY services/auth-service/pyproject.toml ./services/auth-service/
+COPY services/order-service/pyproject.toml ./services/order-service/
+COPY services/product-service/pyproject.toml services/product-service/README.md ./services/product-service/
+
+# Install product-service dependencies and the local shared workspace package
+RUN uv sync --frozen --no-dev --package product-service
+
+# Copy product-service application code
+COPY services/product-service/src ./services/product-service/src
+
+ENV PATH="/app/.venv/bin:$PATH"
+
+WORKDIR /app/services/product-service/src
+
+EXPOSE 8002
+
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8002"]

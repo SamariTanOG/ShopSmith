@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+FROM python:3.14-slim
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+COPY shared ./shared
+COPY services/auth-service/pyproject.toml ./services/auth-service/
+COPY services/product-service/pyproject.toml ./services/product-service/
+COPY services/order-service/pyproject.toml services/order-service/README.md ./services/order-service/
+
+RUN uv sync --frozen --no-dev --package order-service
+
+COPY services/order-service/src ./services/order-service/src
+
+ENV PATH="/app/.venv/bin:$PATH"
+
+WORKDIR /app/services/order-service/src
+
+EXPOSE 8003
+
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8003"]
